@@ -22,19 +22,18 @@
 // ─── WIFI CONFIG ─────────────────────────────────────────────
 // OPTION A: Connect to your home WiFi (recommended)
 #define WIFI_SSID     "YOUR_WIFI_SSID"       // ← change
-#define WIFI_PASSWORD "YOUR_WIFI_PASSWORD"   // ← change
+#define WIFI_PASSWORD "YOUR_WIFI_PASSWORD"   // Set locally; do not commit real credentials
+#define AP_SSID       "NextRide-ESP32"
+#define AP_PASSWORD   "CHANGE_THIS_AP_PASSWORD" // At least 8 characters; set locally
 
-// OPTION B: ESP32 creates its own hotspot
-// Uncomment these lines and comment out OPTION A setup in setup()
-// #define AP_SSID "AccidentGuard"
-// #define AP_PASS "12345678"
+// OPTION B: fallback hotspot credentials are configured above.
 
 // ─── PIN CONFIG ───────────────────────────────────────────────
 #define MPU_ADDR     0x68
 #define DHTPIN       4
 #define DHTTYPE      DHT22
 #define MIC_PIN      34
-#define SEATBELT_PIN 35    // wire short to GND = BUCKLED
+#define SEATBELT_PIN 35    // external 10k pull-up to 3.3V; switch to GND = BUCKLED
 
 // ─── SOUND CONFIG ─────────────────────────────────────────────
 #define MIC_SAMPLES       150      // samples per sound reading
@@ -74,7 +73,7 @@ void setup() {
   Serial.begin(115200);
   delay(1000);
 
-  pinMode(SEATBELT_PIN, INPUT_PULLUP);
+  // GPIO35 has no internal pull-up on ESP32-WROOM-32.\n  // Fit an external 10k pull-up to 3.3V and a dry-contact switch to GND.\n  pinMode(SEATBELT_PIN, INPUT);
 
   // ── MPU6050 ──────────────────────────────────────────────────
   Wire.begin(21, 22);
@@ -111,7 +110,7 @@ void setup() {
     // Fallback: create hotspot if WiFi fails
     Serial.println("\nWiFi failed — creating hotspot...");
     WiFi.mode(WIFI_AP);
-    WiFi.softAP("AccidentGuard", "SET_A_STRONG_AP_PASSWORD");
+    WiFi.softAP(AP_SSID, AP_PASSWORD);
     Serial.print("Hotspot IP: "); Serial.println(WiFi.softAPIP());
     Serial.println("Connect phone/laptop to WiFi: AccidentGuard");
     Serial.println("Password: 12345678");
@@ -249,7 +248,7 @@ void loop() {
 
   float speed = gps.speed.isValid()    ? gps.speed.kmph() : 0.0;
   float lat   = gps.location.isValid() ? gps.location.lat() : 0.0;
-  float lng   = gps.location.isValid() ? gps.location.lng() : 0.0;
+  float lng   = gps.location.isValid() ? gps.location.lng() : 0.0;\n  bool gpsFix  = gps.location.isValid() && gps.location.age() < 5000;
 
   // ── READ SOUND ───────────────────────────────────────────────
   int soundAmp = readSoundAmplitude();
@@ -284,7 +283,7 @@ void loop() {
   if (crashType == "full") {
     Serial.println(">>> ACCIDENT DETECTED <<<");
     Serial.print("GPS: https://maps.google.com/?q=");
-    Serial.print(lat, 6); Serial.print(","); Serial.println(lng, 6);
+    if (gpsFix) {\n      Serial.print(lat, 6); Serial.print(","); Serial.println(lng, 6);\n    } else {\n      Serial.println("GPS fix unavailable; location not reported.");\n    }
   } else if (crashType == "impact") {
     Serial.println(">>> HARD IMPACT DETECTED <<<");
   } else if (crashType == "sound") {
@@ -303,7 +302,7 @@ void loop() {
   doc["humid"]    = dhtValid ? round(lastHumid * 10) / 10.0 : 0;
   doc["sound"]    = soundAmp;
   doc["lat"]      = lat;
-  doc["lng"]      = lng;
+  doc["lng"]      = lng;\n  doc["gpsValid"] = gpsFix;
   doc["seatbelt"] = seatbelt;
   doc["crash"]    = crashType;
   doc["dhtOk"]    = dhtValid;
