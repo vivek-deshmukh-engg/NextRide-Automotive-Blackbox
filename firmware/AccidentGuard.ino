@@ -67,6 +67,7 @@ unsigned long lastLoop       = 0;
 
 // Gravity baseline — calibrated at startup
 float gravityBaseline = 9.81;
+bool mpuCalibrated = false;
 
 // ─────────────────────────────────────────────────────────────
 void setup() {
@@ -84,6 +85,11 @@ void setup() {
   // Configure MPU: ±4g range for better crash sensitivity
   Wire.beginTransmission(MPU_ADDR);
   Wire.write(0x1C); Wire.write(0x08);  // ACCEL_CONFIG: ±4g
+  Wire.endTransmission(true);
+
+  // Configure gyro range to ±500 degrees/second (65.5 LSB/(deg/s)).
+  Wire.beginTransmission(MPU_ADDR);
+  Wire.write(0x1B); Wire.write(0x08);  // GYRO_CONFIG: ±500 dps
   Wire.endTransmission(true);
 
   // ── DHT22 ────────────────────────────────────────────────────
@@ -112,8 +118,8 @@ void setup() {
     WiFi.mode(WIFI_AP);
     WiFi.softAP(AP_SSID, AP_PASSWORD);
     Serial.print("Hotspot IP: "); Serial.println(WiFi.softAPIP());
-    Serial.println("Connect phone/laptop to WiFi: AccidentGuard");
-    Serial.println("Password: 12345678");
+    Serial.print("Connect phone/laptop to WiFi: "); Serial.println(AP_SSID);
+    Serial.print("Password: "); Serial.println(AP_PASSWORD);
     Serial.print("Then open dashboard with IP: "); Serial.println(WiFi.softAPIP());
   }
 
@@ -134,53 +140,59 @@ void calibrateGravity() {
   Serial.println("Calibrating gravity baseline — keep device still...");
   delay(500);
 
-  float sum = 0;
-  int   n   = 50;
+  float sum = 0.0;
+  const int requestedSamples = 50;
+  int validSamples = 0;
 
-  for (int i = 0; i < n; i++) {
+  for (int i = 0; i < requestedSamples; i++) {
     int16_t ax, ay, az;
-    readMPURaw(ax, ay, az);
-
-    // ±4g range: sensitivity = 8192 LSB/g
-    float axf = (ax / 8192.0) * 9.81;
-    float ayf = (ay / 8192.0) * 9.81;
-    float azf = (az / 8192.0) * 9.81;
-
-    sum += sqrt(axf*axf + ayf*ayf + azf*azf);
+    if (readMPURaw(ax, ay, az)) {
+      float axf = (ax / 8192.0) * 9.81;
+      float ayf = (ay / 8192.0) * 9.81;
+      float azf = (az / 8192.0) * 9.81;
+      sum += sqrt(axf * axf + ayf * ayf + azf * azf);
+      validSamples++;
+    }
     delay(20);
   }
 
-  gravityBaseline = sum / n;
-  Serial.print("Gravity baseline: "); Serial.println(gravityBaseline);
+  if (validSamples >= 40) {
+    gravityBaseline = sum / validSamples;
+    mpuCalibrated = true;
+    Serial.print("Gravity baseline: "); Serial.println(gravityBaseline);
+  } else {
+    mpuCalibrated = false;
+    Serial.println("MPU6050 calibration failed: check I2C wiring/address. Impact detection disabled.");
+  }
 }
 
 // ─────────────────────────────────────────────────────────────
-void readMPURaw(int16_t &ax, int16_t &ay, int16_t &az) {
+bool readMPURaw(int16_t &ax, int16_t &ay, int16_t &az) {
   Wire.beginTransmission(MPU_ADDR);
   Wire.write(0x3B);
-  Wire.endTransmission(false);
-  Wire.requestFrom(MPU_ADDR, 6, true);
-
-  ax = Wire.read() << 8 | Wire.read();
-  ay = Wire.read() << 8 | Wire.read();
-  az = Wire.read() << 8 | Wire.read();
+  if (Wire.endTransmission(false) != 0) return false;
+  if (Wire.requestFrom((uint8_t)MPU_ADDR, (uint8_t)6, (uint8_t)true) != 6) return false;
+  ax = (int16_t)((Wire.read() << 8) | Wire.read());
+  ay = (int16_t)((Wire.read() << 8) | Wire.read());
+  az = (int16_t)((Wire.read() << 8) | Wire.read());
+  return true;
 }
 
 // ─────────────────────────────────────────────────────────────
-void readMPUFull(int16_t &ax, int16_t &ay, int16_t &az,
+bool readMPUFull(int16_t &ax, int16_t &ay, int16_t &az,
                  int16_t &gx, int16_t &gy, int16_t &gz) {
   Wire.beginTransmission(MPU_ADDR);
   Wire.write(0x3B);
-  Wire.endTransmission(false);
-  Wire.requestFrom(MPU_ADDR, 14, true);
-
-  ax = Wire.read() << 8 | Wire.read();
-  ay = Wire.read() << 8 | Wire.read();
-  az = Wire.read() << 8 | Wire.read();
-  Wire.read(); Wire.read();  // skip temperature
-  gx = Wire.read() << 8 | Wire.read();
-  gy = Wire.read() << 8 | Wire.read();
-  gz = Wire.read() << 8 | Wire.read();
+  if (Wire.endTransmission(false) != 0) return false;
+  if (Wire.requestFrom((uint8_t)MPU_ADDR, (uint8_t)14, (uint8_t)true) != 14) return false;
+  ax = (int16_t)((Wire.read() << 8) | Wire.read());
+  ay = (int16_t)((Wire.read() << 8) | Wire.read());
+  az = (int16_t)((Wire.read() << 8) | Wire.read());
+  Wire.read(); Wire.read();
+  gx = (int16_t)((Wire.read() << 8) | Wire.read());
+  gy = (int16_t)((Wire.read() << 8) | Wire.read());
+  gz = (int16_t)((Wire.read() << 8) | Wire.read());
+  return true;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -215,21 +227,17 @@ void loop() {
 
   // ── READ MPU ─────────────────────────────────────────────────
   int16_t ax, ay, az, gx, gy, gz;
-  readMPUFull(ax, ay, az, gx, gy, gz);
-
-  // ±4g range: 8192 LSB/g
-  float ax_ms = (ax / 8192.0) * 9.81;
-  float ay_ms = (ay / 8192.0) * 9.81;
-  float az_ms = (az / 8192.0) * 9.81;
-  float gx_d  = gx / 65.5;   // ±500°/s range
-  float gy_d  = gy / 65.5;
-  float gz_d  = gz / 65.5;
-
-  float totalAcc = sqrt(ax_ms*ax_ms + ay_ms*ay_ms + az_ms*az_ms);
-
-  // deltaAcc removes gravity — 0 at rest, positive on impact
-  float deltaAcc = totalAcc - gravityBaseline;
-  if (deltaAcc < 0) deltaAcc = 0;
+  bool mpuSampleValid = readMPUFull(ax, ay, az, gx, gy, gz);
+  float totalAcc = 0.0;
+  float deltaAcc = 0.0;
+  if (mpuSampleValid && mpuCalibrated) {
+    float ax_ms = (ax / 8192.0) * 9.81;
+    float ay_ms = (ay / 8192.0) * 9.81;
+    float az_ms = (az / 8192.0) * 9.81;
+    totalAcc = sqrt(ax_ms * ax_ms + ay_ms * ay_ms + az_ms * az_ms);
+    deltaAcc = totalAcc - gravityBaseline;
+    if (deltaAcc < 0) deltaAcc = 0;
+  }
 
   // ── READ DHT (with caching) ───────────────────────────────────
   if (millis() - lastDHTread >= DHT_INTERVAL) {
@@ -261,7 +269,7 @@ void loop() {
   bool seatbelt = (digitalRead(SEATBELT_PIN) == LOW);
 
   // ── IMPACT DETECTION ─────────────────────────────────────────
-  bool impactCrash = (deltaAcc > IMPACT_THRESHOLD);
+  bool impactCrash = mpuSampleValid && mpuCalibrated && (deltaAcc > IMPACT_THRESHOLD);
 
   // ── DETERMINE CRASH TYPE ─────────────────────────────────────
   String crashType = "none";
