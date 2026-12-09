@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900">
+<defs>
+ <style>
+ .bg{fill:#f7f9fc}.panel{fill:#fff;stroke:#26364a;stroke-width:2;rx:14}
+ .head{font:700 26px Arial;fill:#132238}.sub{font:16px Arial;fill:#42546b}
+ .mod{font:700 19px Arial;fill:#14253d}.pin{font:15px Arial;fill:#24364d}
+ .wire{fill:none;stroke:#1676c5;stroke-width:3}.power{fill:none;stroke:#d14a4a;stroke-width:3}.gnd{fill:none;stroke:#424b57;stroke-width:3}
+ .note{font:15px Arial;fill:#37475c}.warn{font:700 16px Arial;fill:#a52b2b}
+ </style>
+</defs>
+<rect class="bg" width="1400" height="900"/>
+<text x="50" y="48" class="head">NextRide — ESP32-WROOM-32 Sensor Connection Diagram</text>
+<text x="50" y="76" class="sub">Signal map based on current firmware and user-confirmed module list. Verify breakout power requirements before assembly.</text>
+
+<rect class="panel" x="520" y="300" width="360" height="270"/>
+<text x="700" y="340" text-anchor="middle" class="head">ESP32-WROOM-32</text>
+<text x="550" y="385" class="pin">GPIO21 — SDA</text>
+<text x="550" y="420" class="pin">GPIO22 — SCL</text>
+<text x="550" y="455" class="pin">GPIO16 — UART2 RX</text>
+<text x="550" y="490" class="pin">GPIO17 — UART2 TX</text>
+<text x="550" y="525" class="pin">GPIO34 — ADC input</text>
+<text x="760" y="385" class="pin">GPIO4 — DHT DATA</text>
+<text x="760" y="420" class="pin">GPIO35 — switch input</text>
+<text x="760" y="455" class="pin">3V3 — sensor rail*</text>
+<text x="760" y="490" class="pin">GND — common ground</text>
+<text x="700" y="610" text-anchor="middle" class="note">Wi-Fi → WebSocket TCP :81 → browser dashboard</text>
+
+<rect class="panel" x="50" y="160" width="300" height="155"/>
+<text x="200" y="195" text-anchor="middle" class="mod">MPU6050</text>
+<text x="75" y="235" class="pin">SDA → GPIO21</text><text x="75" y="265" class="pin">SCL → GPIO22</text><text x="75" y="295" class="pin">VCC* / GND</text>
+<path class="wire" d="M350 235 H430 V385 H520"/><path class="wire" d="M350 265 H455 V420 H520"/>
+
+<rect class="panel" x="50" y="390" width="300" height="155"/>
+<text x="200" y="425" text-anchor="middle" class="mod">NEO-7M GPS</text>
+<text x="75" y="465" class="pin">TX → GPIO16 (RX2)</text><text x="75" y="495" class="pin">RX ← GPIO17 (TX2)</text><text x="75" y="525" class="pin">VCC* / GND</text>
+<path class="wire" d="M350 465 H410 V455 H520"/><path class="wire" d="M350 495 H435 V490 H520"/>
+
+<rect class="panel" x="1050" y="145" width="300" height="150"/>
+<text x="1200" y="180" text-anchor="middle" class="mod">DHT22</text>
+<text x="1075" y="220" class="pin">DATA → GPIO4</text><text x="1075" y="250" class="pin">VCC* / GND</text>
+<text x="1075" y="278" class="note">Bare sensor: 4.7k–10k pull-up</text>
+<path class="wire" d="M880 385 H980 V220 H1050"/>
+
+<rect class="panel" x="1050" y="350" width="300" height="135"/>
+<text x="1200" y="385" text-anchor="middle" class="mod">MAX4466 microphone</text>
+<text x="1075" y="425" class="pin">OUT → GPIO34 (ADC1)</text><text x="1075" y="455" class="pin">VCC* / GND</text>
+<path class="wire" d="M880 525 H980 V425 H1050"/>
+
+<rect class="panel" x="1050" y="550" width="300" height="180"/>
+<text x="1200" y="585" text-anchor="middle" class="mod">Seatbelt dry-contact switch</text>
+<text x="1075" y="625" class="pin">GPIO35 — input node</text>
+<text x="1075" y="655" class="pin">10kΩ pull-up to 3V3</text>
+<text x="1075" y="685" class="pin">Switch contact to GND</text>
+<path class="wire" d="M880 420 H1010 V625 H1050"/>
+
+<rect x="520" y="690" width="360" height="150" fill="#fff8e8" stroke="#c18b2e" stroke-width="2" rx="12"/>
+<text x="545" y="725" class="warn">IMPORTANT</text>
+<text x="545" y="755" class="note">GPIO35 has no internal pull-up.</text>
+<text x="545" y="782" class="note">Firmware uses INPUT; fit external 10kΩ</text>
+<text x="545" y="809" class="note">to 3V3. Closed switch = LOW / buckled.</text>
+<text x="50" y="625" class="note">* Supply voltage depends on exact breakout board.</text>
+<text x="50" y="652" class="warn">Do not feed vehicle battery voltage to ESP32 or sensor pins.</text>
+<text x="50" y="685" class="note">Use a separately engineered fused, regulated and transient-protected automotive supply for vehicle testing.</text>
+</svg>
