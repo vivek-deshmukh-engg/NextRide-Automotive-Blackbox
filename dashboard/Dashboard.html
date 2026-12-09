@@ -516,12 +516,16 @@ function updateUI(d){
   const sb = (d.seatbelt===true || d.seatbelt==='BUCKLED' || d.seatbelt===1);
   setSeatbelt(sb);
 
-  // GPS
-  if(d.lat&&d.lng&&(parseFloat(d.lat)!==0||parseFloat(d.lng)!==0)){
+  // GPS — firmware provides explicit validity; do not treat 0,0 as a fix
+  if(d.gpsValid===true && Number.isFinite(parseFloat(d.lat)) && Number.isFinite(parseFloat(d.lng))){
     lat=parseFloat(d.lat); lng=parseFloat(d.lng);
     document.getElementById('vlat').textContent=lat.toFixed(6);
     document.getElementById('vlng').textContent=lng.toFixed(6);
     document.getElementById('lgpsfix').textContent='LAST FIX: '+new Date().toTimeString().slice(0,8);
+  } else {
+    document.getElementById('vlat').textContent='—';
+    document.getElementById('vlng').textContent='—';
+    document.getElementById('lgpsfix').textContent='GPS FIX UNAVAILABLE';
   }
 
   // Crash — trust Arduino's crash field; fallback on deltaAcc threshold
@@ -538,7 +542,7 @@ function updateUI(d){
   }
 }
 
-function openMap(e){e.preventDefault();window.open(`https://maps.google.com/?q=${lat},${lng}`,'_blank')}
+function openMap(e){e.preventDefault();if(!Number.isFinite(lat)||!Number.isFinite(lng)){addLog('Map unavailable: waiting for valid GPS fix','warn');return;}window.open(`https://maps.google.com/?q=${lat},${lng}`,'_blank')}
 
 // ── WEBSOCKET ─────────────────────────────────────────────────
 // FIX: port 81 matches Arduino wsServer(81)
