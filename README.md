@@ -2,7 +2,7 @@
 
 An ESP32-based vehicle-monitoring prototype that collects motion, sound, environmental, seatbelt and GPS data, applies threshold-based event rules, and streams telemetry to a browser dashboard.
 
-> **Implementation status:** This repository currently contains project documentation. The working firmware and dashboard are maintained in the [Smart Vehicle Accident Detection and Alert System repository](https://github.com/vivek-deshmukh-engg/Smart-Vehicle-Accident-Detection-and-Alert-System-Using-IoT-and-Machine-Learning). The checked-in implementation there uses threshold/rule-based detection. It does **not** currently include a trained ML model or a verified ML inference pipeline. This README describes the verified prototype, not an automotive-certified product.
+> **Implementation status:** The repository now includes the migrated ESP32 firmware, browser dashboard, wiring notes, a connection diagram and a test plan. The implementation uses threshold/rule-based event indication. It does **not** currently include a trained ML model or a verified ML inference pipeline. This is a prototype, not an automotive-certified product.
 
 ## 1. Problem statement
 
@@ -36,7 +36,7 @@ Seatbelt ─┘                                         ├─ Live telemetry
                                                     └─ CSV export
 ```
 
-## 4. Hardware and firmware interfaces
+## 4. Confirmed hardware\n\n- ESP32-WROOM-32 development board\n- NEO-7M GPS receiver\n- MAX4466 analog microphone amplifier\n- MPU6050 accelerometer / gyroscope\n- DHT22 temperature and humidity sensor\n- Seatbelt dry-contact switch\n\nSee [docs/WIRING.md](docs/WIRING.md) and [hardware/connection-diagram.svg](hardware/connection-diagram.svg) for the current firmware pin map. The seatbelt input requires an external 10kΩ pull-up to 3.3V because GPIO35 has no internal pull-up.\n\n## 5. Hardware and firmware interfaces
 
 | Module / signal | Existing firmware interface |
 |---|---|
@@ -50,7 +50,7 @@ Seatbelt ─┘                                         ├─ Live telemetry
 
 Check the exact ESP32 variant and wiring before assembly. GPIO35 is input-only and does not provide an internal pull-up on common ESP32 variants; the existing firmware configures INPUT_PULLUP, so the physical input circuit must be reviewed and corrected/tested for the selected board.
 
-## 5. Detection logic currently implemented
+## 6. Detection logic currently implemented
 
 The firmware derives acceleration magnitude from the MPU6050, subtracts a startup gravity baseline, and clamps negative delta values to zero. It labels events as:
 
@@ -61,7 +61,7 @@ The firmware derives acceleration magnitude from the MPU6050, subtracts a startu
 
 These are simple threshold rules. They are not a validated crash classifier and have not been demonstrated to distinguish real crashes from potholes, hard braking, rough roads or loud environmental sounds.
 
-## 6. Software
+## 7. Software
 
 - Arduino IDE and ESP32 board package
 - TinyGPSPlus
@@ -73,9 +73,9 @@ These are simple threshold rules. They are not a validated crash classifier and 
 
 Refer to the source repository for the current implementation and its library configuration.
 
-## 7. Setup and demonstration
+## 8. Setup and demonstration
 
-1. Open the source repository and inspect `AccidentGuard.ino` and `Dashboard.html`.
+1. Open `firmware/AccidentGuard.ino` in Arduino IDE.\n2. Open `dashboard/Dashboard.html` in a browser.\n3. Install the required libraries.
 2. Install the required Arduino libraries.
 3. Verify the pin map against the actual board and circuit.
 4. Replace all Wi-Fi credentials with local values; never commit passwords or access tokens.
@@ -86,7 +86,7 @@ Refer to the source repository for the current implementation and its library co
 
 Do not use demo-mode dashboard values as evidence of hardware testing.
 
-## 8. Known limitations
+## 9. Known limitations
 
 - No trained machine-learning model or ML inference pipeline is present in the checked-in firmware.
 - Impact and sound thresholds need controlled calibration and false-positive/false-negative evaluation.
@@ -96,7 +96,7 @@ Do not use demo-mode dashboard values as evidence of hardware testing.
 - Network communication is a local prototype and is not designed as a secure production telematics channel.
 - The prototype is not certified automotive safety equipment and must not replace airbags, emergency systems, professional diagnostics or driver judgement.
 
-## 9. Planned engineering work
+## 10. Documentation and hardware files\n\n- [Architecture](docs/ARCHITECTURE.md)\n- [Wiring and pin map](docs/WIRING.md)\n- [Connection diagram (SVG)](hardware/connection-diagram.svg)\n- [Bill of materials](docs/BILL_OF_MATERIALS.md)\n- [Power and protection requirements](docs/POWER_AND_PROTECTION.md)\n- [Bench verification test plan](docs/TEST_PLAN.md)\n\n## 11. Planned engineering work
 
 - Add event timestamps and explicit GPS-fix validity to every recorded event.
 - Store event records persistently with integrity checks.
@@ -106,7 +106,7 @@ Do not use demo-mode dashboard values as evidence of hardware testing.
 - Secure Wi-Fi configuration and add authenticated communication.
 - Test power-loss recovery, reconnection and data integrity.
 
-## 10. Repository relationship
+## 12. Repository relationship
 
 The source implementation is currently here: [Smart Vehicle Accident Detection and Alert System](https://github.com/vivek-deshmukh-engg/Smart-Vehicle-Accident-Detection-and-Alert-System-Using-IoT-and-Machine-Learning).
 
