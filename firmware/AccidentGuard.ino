@@ -74,7 +74,9 @@ void setup() {
   Serial.begin(115200);
   delay(1000);
 
-  // GPIO35 has no internal pull-up on ESP32-WROOM-32.\n  // Fit an external 10k pull-up to 3.3V and a dry-contact switch to GND.\n  pinMode(SEATBELT_PIN, INPUT);
+  // GPIO35 has no internal pull-up on ESP32-WROOM-32.
+  // Fit an external 10k pull-up to 3.3V and a dry-contact switch to GND.
+  pinMode(SEATBELT_PIN, INPUT);
 
   // ── MPU6050 ──────────────────────────────────────────────────
   Wire.begin(21, 22);
@@ -256,7 +258,8 @@ void loop() {
 
   float speed = gps.speed.isValid()    ? gps.speed.kmph() : 0.0;
   float lat   = gps.location.isValid() ? gps.location.lat() : 0.0;
-  float lng   = gps.location.isValid() ? gps.location.lng() : 0.0;\n  bool gpsFix  = gps.location.isValid() && gps.location.age() < 5000;
+  float lng   = gps.location.isValid() ? gps.location.lng() : 0.0;
+  bool gpsFix  = gps.location.isValid() && gps.location.age() < 5000;
 
   // ── READ SOUND ───────────────────────────────────────────────
   int soundAmp = readSoundAmplitude();
@@ -291,7 +294,11 @@ void loop() {
   if (crashType == "full") {
     Serial.println(">>> ACCIDENT DETECTED <<<");
     Serial.print("GPS: https://maps.google.com/?q=");
-    if (gpsFix) {\n      Serial.print(lat, 6); Serial.print(","); Serial.println(lng, 6);\n    } else {\n      Serial.println("GPS fix unavailable; location not reported.");\n    }
+    if (gpsFix) {
+      Serial.print(lat, 6); Serial.print(","); Serial.println(lng, 6);
+    } else {
+      Serial.println("GPS fix unavailable; location not reported.");
+    }
   } else if (crashType == "impact") {
     Serial.println(">>> HARD IMPACT DETECTED <<<");
   } else if (crashType == "sound") {
@@ -310,7 +317,8 @@ void loop() {
   doc["humid"]    = dhtValid ? round(lastHumid * 10) / 10.0 : 0;
   doc["sound"]    = soundAmp;
   doc["lat"]      = lat;
-  doc["lng"]      = lng;\n  doc["gpsValid"] = gpsFix;
+  doc["lng"]      = lng;
+  doc["gpsValid"] = gpsFix;
   doc["seatbelt"] = seatbelt;
   doc["crash"]    = crashType;
   doc["dhtOk"]    = dhtValid;
