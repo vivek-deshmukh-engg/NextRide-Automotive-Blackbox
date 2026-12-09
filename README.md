@@ -1,81 +1,79 @@
-# NextRide — Automotive Black Box for Accident Evidence and Rapid Response
+# NextRide — ESP32 Automotive Black Box Prototype
 
-An ESP32-based vehicle-monitoring prototype that collects motion, sound, environmental, seatbelt and GPS data, applies threshold-based event rules, and streams telemetry to a browser dashboard.
+NextRide is an ESP32-WROOM-32 vehicle-monitoring prototype. It reads motion, sound, environmental, seatbelt and GPS signals, applies simple threshold-based event rules, and streams telemetry to a browser dashboard over a local WebSocket connection.
 
-> **Implementation status:** The repository now includes the migrated ESP32 firmware, browser dashboard, wiring notes, a connection diagram and a test plan. The implementation uses threshold/rule-based event indication. It does **not** currently include a trained ML model or a verified ML inference pipeline. This is a prototype, not an automotive-certified product.
+> **Honest implementation status:** The repository contains Arduino firmware, a browser dashboard, a PlatformIO configuration, a wiring guide, a connection diagram and engineering documentation. The event logic is heuristic and threshold-based. There is no trained machine-learning model in the current firmware. The code has not yet been confirmed as compiled on the target board or physically validated as a complete circuit.
 
-## 1. Problem statement
+## 1. Current implementation
 
-After a road incident, useful evidence may be difficult to collect quickly. A compact monitoring unit can record selected vehicle and sensor telemetry and make it visible to a nearby operator through a local dashboard. This prototype explores that concept using an ESP32 and low-cost sensors.
+- MPU6050 accelerometer acquisition over I²C, with a startup gravity-magnitude baseline.
+- MPU6050 I²C read-length checks; impact indication is disabled if startup calibration fails or a sensor read is invalid.
+- MAX4466 microphone peak-amplitude sampling and threshold/debounce-based sound indication.
+- DHT22 temperature and humidity sampling with cached readings.
+- NEO-7M-compatible GPS serial parsing through TinyGPS++.
+- GPS validity flag based on a valid, recent TinyGPS++ location fix.
+- Seatbelt dry-contact input on GPIO35 with an external pull-up.
+- JSON telemetry broadcast over WebSocket TCP port 81.
+- Browser dashboard with live telemetry, event indication, GPS map link and CSV export.
+- Dashboard demo simulation when no ESP32 IP is configured. Demo values are synthetic and are not hardware test results.
 
-## 2. Verified prototype capabilities
+## 2. Hardware
 
-The existing firmware in the linked source repository implements:
+| Component | Interface | ESP32-WROOM-32 pin |
+|---|---|---:|
+| MPU6050 SDA | I²C SDA | GPIO 21 |
+| MPU6050 SCL | I²C SCL | GPIO 22 |
+| NEO-7M TX | ESP32 UART2 RX | GPIO 16 |
+| NEO-7M RX | ESP32 UART2 TX | GPIO 17 |
+| MAX4466 OUT | ADC1 input | GPIO 34 |
+| DHT22 DATA | Digital input | GPIO 4 |
+| Seatbelt switch | Digital input | GPIO 35 |
 
-- MPU6050 accelerometer/gyroscope acquisition over I²C.
-- Startup gravity-baseline calibration using 50 accelerometer samples.
-- Impact indication when acceleration magnitude above the calibrated baseline crosses a configured threshold.
-- Microphone peak-amplitude sampling and threshold-based sound indication with debounce.
-- DHT22 temperature and humidity readings with cached valid values.
-- GPS parsing through TinyGPS++ and reporting of speed and coordinates.
-- Seatbelt switch-state input.
-- JSON telemetry broadcast from the ESP32 over a WebSocket server on port 81.
-- Browser dashboard for live readings, alert status, GPS map link and CSV event-log export.
-- Dashboard demo mode that simulates readings when no ESP32 connection is configured.
+- MPU6050 I²C address configured as `0x68`.
+- GPS baud rate configured as 9600.
+- Seatbelt circuit: external 10kΩ pull-up from GPIO35 to 3.3V; dry-contact switch connects GPIO35 to GND. LOW is interpreted as buckled.
+- A bare DHT22 requires an appropriate pull-up on its data line; many breakout modules already include one.
+- Verify the exact GPS, microphone and sensor breakout-board supply/logic requirements before connecting them.
 
-## 3. System architecture
+See [Wiring Guide](docs/WIRING.md), [Connection Diagram](hardware/connection-diagram.svg) and [Power and Protection Notes](docs/POWER_AND_PROTECTION.md).
+
+## 3. Detection logic
+
+The firmware calculates the acceleration-vector magnitude from the MPU6050 and subtracts a stationary startup baseline. It clamps negative differences to zero. It then evaluates:
+
+| Event label | Current rule |
+|---|---|
+| `impact` | Valid MPU sample and acceleration delta above `IMPACT_THRESHOLD` |
+| `sound` | Microphone peak amplitude above `SOUND_THRESHOLD`, subject to debounce |
+| `full` | Sound and impact conditions occur in the same processing cycle |
+| `none` | No event rule is active |
+
+The default thresholds are initial prototype values, not calibrated automotive limits. This simple magnitude-minus-baseline method is not a validated crash-pulse detector. A loud sound, pothole, hard braking, sensor movement or rough road may cause false indications; a real crash may also be missed.
+
+## 4. Repository structure
 
 ```text
-MPU6050 ─┐
-DHT22 ───┤
-Microphone ─┤
-GPS ─────┤──> ESP32 ── Wi-Fi / WebSocket :81 ──> Browser dashboard
-Seatbelt ─┘                                         ├─ Live telemetry
-                                                    ├─ Event indication
-                                                    ├─ GPS map link
-                                                    └─ CSV export
+NextRide-Automotive-Blackbox/
+├── firmware/
+│   └── AccidentGuard.ino
+├── dashboard/
+│   └── Dashboard.html
+├── hardware/
+│   └── connection-diagram.svg
+├── docs/
+│   ├── ARCHITECTURE.md
+│   ├── BILL_OF_MATERIALS.md
+│   ├── FIRMWARE_BUILD.md
+│   ├── POWER_AND_PROTECTION.md
+│   ├── TEST_PLAN.md
+│   └── WIRING.md
+├── platformio.ini
+└── README.md
 ```
 
-## 4. Confirmed hardware\n\n- ESP32-WROOM-32 development board\n- NEO-7M GPS receiver\n- MAX4466 analog microphone amplifier\n- MPU6050 accelerometer / gyroscope\n- DHT22 temperature and humidity sensor\n- Seatbelt dry-contact switch\n\nSee [docs/WIRING.md](docs/WIRING.md) and [hardware/connection-diagram.svg](hardware/connection-diagram.svg) for the current firmware pin map. The seatbelt input requires an external 10kΩ pull-up to 3.3V because GPIO35 has no internal pull-up.\n\n## 5. Hardware and firmware interfaces
+## 5. Build with PlatformIO
 
-| Module / signal | Existing firmware interface |
-|---|---|
-| ESP32 | Main controller |
-| MPU6050 SDA / SCL | GPIO 21 / GPIO 22; I²C address 0x68 |
-| DHT22 data | GPIO 4 |
-| Microphone analog output | GPIO 34 |
-| Seatbelt switch | GPIO 35 |
-| GPS UART RX / TX | GPIO 16 / GPIO 17 using Serial2 |
-| WebSocket | TCP port 81 |
-
-Check the exact ESP32 variant and wiring before assembly. GPIO35 is input-only and does not provide an internal pull-up on common ESP32 variants; the existing firmware configures INPUT_PULLUP, so the physical input circuit must be reviewed and corrected/tested for the selected board.
-
-## 6. Detection logic currently implemented
-
-The firmware derives acceleration magnitude from the MPU6050, subtracts a startup gravity baseline, and clamps negative delta values to zero. It labels events as:
-
-- `impact`: acceleration delta exceeds the configured impact threshold.
-- `sound`: microphone peak amplitude exceeds the configured sound threshold and the debounce interval has elapsed.
-- `full`: both conditions are true during the same processing cycle.
-- `none`: neither condition is true.
-
-These are simple threshold rules. They are not a validated crash classifier and have not been demonstrated to distinguish real crashes from potholes, hard braking, rough roads or loud environmental sounds.
-
-## 7. Software
-
-- Arduino IDE and ESP32 board package
-- TinyGPSPlus
-- Adafruit DHT sensor library
-- ArduinoJson
-- WebSockets library by Markus Sattler
-- ESP32 Wi-Fi and Wire libraries
-- HTML, CSS and JavaScript dashboard
-
-Refer to the source repository for the current implementation and its library configuration.
-
-## 8. Build and run the firmware
-
-The repository now includes a PlatformIO build configuration and a dedicated bring-up guide.
+Install Visual Studio Code and the PlatformIO IDE extension, clone this repository, and open the repository root.
 
 ```bash
 pio run
@@ -83,48 +81,58 @@ pio run --target upload
 pio device monitor --baud 115200
 ```
 
-Run these commands from the repository root after installing PlatformIO and selecting the correct serial port. See [Firmware Build Guide](docs/FIRMWARE_BUILD.md) for dependencies, Wi-Fi setup, startup checks and limitations.
+The supplied configuration targets the generic `esp32dev` board definition. Select the correct serial port and confirm that this definition matches your development board before uploading. Detailed setup and startup checks are in [Firmware Build Guide](docs/FIRMWARE_BUILD.md).
 
-The current firmware remains a prototype heuristic implementation. It does not contain a trained AI model and has not been reported as compiled or physically validated in this repository.
+Required libraries are declared in `platformio.ini`:
 
-## 9.  Setup and demonstration
+- TinyGPSPlus
+- Adafruit DHT sensor library
+- ArduinoJson
+- WebSockets by Links2004
 
-1. Open `firmware/AccidentGuard.ino` in Arduino IDE.\n2. Open `dashboard/Dashboard.html` in a browser.\n3. Install the required libraries.
-2. Install the required Arduino libraries.
-3. Verify the pin map against the actual board and circuit.
-4. Replace all Wi-Fi credentials with local values; never commit passwords or access tokens.
-5. Upload the firmware and open Serial Monitor at 115200 baud.
-6. Obtain the ESP32 IP address from the serial output.
-7. Open `Dashboard.html` in a browser and enter the ESP32 IP address.
-8. Connect to `ws://<ESP32-IP>:81` and verify live readings.
+## 6. Wi-Fi and dashboard
 
-Do not use demo-mode dashboard values as evidence of hardware testing.
+Set the example values `WIFI_SSID`, `WIFI_PASSWORD`, `AP_SSID` and `AP_PASSWORD` locally in the firmware before uploading. Do not commit real credentials.
 
-## 9. Known limitations
+1. Upload the firmware and open Serial Monitor at 115200 baud.
+2. Note the ESP32 IP address printed after Wi-Fi connection, or connect to the configured fallback access point.
+3. Open [dashboard/Dashboard.html](dashboard/Dashboard.html) in a modern browser on the same local network.
+4. Enter the ESP32 IP address in the dashboard connection panel.
+5. Connect to the WebSocket endpoint on port 81.
 
-- No trained machine-learning model or ML inference pipeline is present in the checked-in firmware.
-- Impact and sound thresholds need controlled calibration and false-positive/false-negative evaluation.
-- GPS zero values can mean an invalid fix; consumers must check fix validity rather than assume 0,0 is a location.
-- Sensor placement, microphone gain, road vibration and electrical noise affect readings.
-- The current implementation does not establish a tamper-resistant, persistent forensic event recorder.
-- Network communication is a local prototype and is not designed as a secure production telematics channel.
-- The prototype is not certified automotive safety equipment and must not replace airbags, emergency systems, professional diagnostics or driver judgement.
+The dashboard's demo simulator is intended only to demonstrate the interface. It must not be presented as a real sensor run or a crash-detection test.
 
-## 10. Documentation and hardware files\n\n- [Architecture](docs/ARCHITECTURE.md)\n- [Wiring and pin map](docs/WIRING.md)\n- [Connection diagram (SVG)](hardware/connection-diagram.svg)\n- [Bill of materials](docs/BILL_OF_MATERIALS.md)\n- [Power and protection requirements](docs/POWER_AND_PROTECTION.md)\n- [Bench verification test plan](docs/TEST_PLAN.md)\n\n## 11. Planned engineering work
+## 7. Engineering limitations and safety
 
-- Add event timestamps and explicit GPS-fix validity to every recorded event.
-- Store event records persistently with integrity checks.
-- Add a deliberate event state machine, event cooldown and manual review/acknowledgement.
-- Validate sensor mounting, filtering and thresholds using labelled road-test data.
-- If ML is required, build a separate reproducible dataset/training/evaluation pipeline and deploy a measured model; publish metrics only after testing.
-- Secure Wi-Fi configuration and add authenticated communication.
-- Test power-loss recovery, reconnection and data integrity.
+- No trained AI/ML model or ML inference pipeline is included.
+- No compile success, calibration result, bench test, road test or vehicle test is claimed until evidence is recorded.
+- Thresholds require controlled calibration and false-positive/false-negative evaluation.
+- GPS may be unavailable indoors or before a valid satellite fix.
+- Current telemetry is broadcast live; it is not a tamper-resistant or persistent forensic record.
+- Local WebSocket communication is not authenticated or encrypted for production use.
+- The prototype is not automotive-qualified or safety-certified.
+- Do not connect it directly to vehicle electrical systems without appropriately engineered automotive power protection.
+- Never interfere with airbags, seatbelt pretensioners, braking, steering or other safety-critical vehicle systems.
 
-## 12. Repository relationship
+## 8. Project documentation
 
-The source implementation is currently here: [Smart Vehicle Accident Detection and Alert System](https://github.com/vivek-deshmukh-engg/Smart-Vehicle-Accident-Detection-and-Alert-System-Using-IoT-and-Machine-Learning).
+- [System Architecture](docs/ARCHITECTURE.md)
+- [Wiring and Pin Map](docs/WIRING.md)
+- [Connection Diagram](hardware/connection-diagram.svg)
+- [Bill of Materials](docs/BILL_OF_MATERIALS.md)
+- [Power and Protection](docs/POWER_AND_PROTECTION.md)
+- [Firmware Build Guide](docs/FIRMWARE_BUILD.md)
+- [Bench Test Plan](docs/TEST_PLAN.md)
 
-This repository is the NextRide documentation/home for the project. Firmware migration or consolidation should happen only after the code is reviewed and the hardware build is reproducible.
+## 9. Next development steps
+
+1. Compile with the documented PlatformIO environment and record the exact board/platform/library versions.
+2. Verify each sensor independently on a bench.
+3. Calibrate microphone and motion thresholds using recorded normal and abnormal test samples.
+4. Replace the single-cycle event rule with a documented event state machine and cooldown.
+5. Add timestamped, persistent event storage and power-loss recovery.
+6. Add authenticated communication before considering remote deployment.
+7. If machine learning is a project requirement, build a separate labelled dataset, train/evaluate a model, report held-out metrics, and only then consider embedded deployment.
 
 ## Author
 
