@@ -377,7 +377,7 @@ let crashActive=false, readCount=0, impCount=0;
 let startTime=Date.now(), lat=NaN, lng=NaN;
 let logData=[], soundHist=new Array(16).fill(0);
 let lastSB=true;
-let ws=null, wsOk=false, simStep=0;
+let ws=null, wsOk=false, simStep=0, demoMode=false, connectionGeneration=0;
 let wsIP = localStorage.getItem('esp32ip') || '';
 if(wsIP) document.getElementById('wsip').value = wsIP;
 
@@ -441,7 +441,7 @@ function triggerCrash(acc,type){
   document.getElementById('mimp').textContent=impCount;
   document.getElementById('co').classList.add('on');
   document.getElementById('cb').classList.add('on');
-  const msgs={full:'⚠ ACCIDENT DETECTED — GPS SENT',impact:'⚠ HARD IMPACT DETECTED',sound:'⚠ CRASH SOUND DETECTED'};
+  const msgs={full:'⚠ ACCIDENT DETECTED',impact:'⚠ HARD IMPACT DETECTED',sound:'⚠ CRASH SOUND DETECTED'};
   document.getElementById('cb-msg').textContent=msgs[type]||msgs.full;
   const si=document.getElementById('sind');
   si.classList.add('danger');
@@ -454,7 +454,7 @@ function triggerCrash(acc,type){
   setTimeout(()=>document.querySelectorAll('.card').forEach(c=>c.classList.remove('crashing')),1100);
   const logTypes={full:'crash',impact:'impact',sound:'warn'};
   const logMsgs={
-    full:`ACCIDENT — Impact:${acc.toFixed(2)}m/s² | GPS:${lat.toFixed(5)},${lng.toFixed(5)}`,
+    full:`ACCIDENT — Impact:${acc.toFixed(2)}m/s² | GPS:${Number.isFinite(lat)&&Number.isFinite(lng)?lat.toFixed(5)+','+lng.toFixed(5):'unavailable'}`,
     impact:`HARD IMPACT — ${acc.toFixed(2)} m/s² (threshold ${IMPACT_THRESHOLD})`,
     sound:`CRASH SOUND detected (amp > ${SOUND_THRESHOLD})`
   };
@@ -547,43 +547,54 @@ function openMap(e){e.preventDefault();if(!Number.isFinite(lat)||!Number.isFinit
 // ── WEBSOCKET ─────────────────────────────────────────────────
 // FIX: port 81 matches Arduino wsServer(81)
 function connect(ip){
-  if(ws){try{ws.close();}catch(e){}}
+  const generation=++connectionGeneration;
+  demoMode=!ip;
+  wsOk=false;
+  if(ws){
+    const previous=ws;
+    ws=null;
+    try{previous.close();}catch(e){}
+  }
   if(!ip){
     setStatus('DEMO MODE','demo');
     return;
   }
   setStatus('CONNECTING...','connecting');
-  // FIX: port 81
   const url = `ws://${ip}:81`;
   document.getElementById('hbsub').textContent = `ESP32 · LIVE · ${ip}:81`;
   document.getElementById('hport').textContent = `${ip}:81`;
 
   try{
-    ws = new WebSocket(url);
-
-    ws.onopen=()=>{
+    const socket = new WebSocket(url);
+    ws=socket;
+    socket.onopen=()=>{
+      if(generation!==connectionGeneration)return;
       wsOk=true;
       setStatus('ESP32 LIVE','live');
       addLog(`Connected to ESP32 at ${ip}:81`,'ok');
       document.getElementById('cfstatus').textContent='Connected!';
     };
-
-    ws.onmessage=e=>{
-      try{ updateUI(JSON.parse(e.data)); }catch(err){}
+    socket.onmessage=e=>{
+      if(generation!==connectionGeneration)return;
+      try{ updateUI(JSON.parse(e.data)); }catch(err){
+        addLog('Received invalid telemetry JSON','warn');
+      }
     };
-
-    ws.onerror=()=>{
+    socket.onerror=()=>{
+      if(generation!==connectionGeneration)return;
       document.getElementById('cfstatus').textContent='Connection failed — check IP & port 81';
     };
-
-    ws.onclose=()=>{
+    socket.onclose=()=>{
+      if(generation!==connectionGeneration)return;
       wsOk=false;
       setStatus('DISCONNECTED','disco');
       addLog('WebSocket disconnected — retrying...','warn');
-      setTimeout(()=>connect(ip), 3000);
+      setTimeout(()=>{
+        if(generation===connectionGeneration)connect(ip);
+      },3000);
     };
   }catch(e){
-    setStatus('ERROR','disco');
+    if(generation===connectionGeneration)setStatus('ERROR','disco');
   }
 }
 
@@ -611,7 +622,7 @@ function reconnectWS(){
 
 // ── DEMO SIMULATOR (runs only when not connected) ─────────────
 setInterval(()=>{
-  if(wsOk)return;
+  if(wsOk || !demoMode)return;
   simStep++;
   const isCrash =(simStep%65===0);
   const isSound =(simStep%80===0);
@@ -644,6 +655,7 @@ addLog('AccidentGuard initialized','ok');
 if(wsIP){
   connect(wsIP);
 }else{
+  demoMode=true;
   addLog('No ESP32 IP set — running demo. Enter IP in bottom-right panel.','warn');
   setStatus('DEMO MODE','demo');
 }
