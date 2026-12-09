@@ -1,63 +1,84 @@
-# NextRide Hardware Wiring and Pin Map
+# NextRide Hardware Wiring — ESP32-WROOM-32
 
-## Scope
+## Confirmed modules
 
-This pin map is transcribed from the existing `AccidentGuard.ino` firmware. Confirm the actual module breakout boards, ESP32 variant, voltage levels and wiring before powering the circuit. This is a firmware interface map, not a certified automotive schematic.
+- ESP32-WROOM-32 development board
+- NEO-7M GPS receiver module
+- MAX4466 microphone amplifier module
+- MPU6050 accelerometer / gyroscope module
+- DHT22 temperature and humidity sensor
+- Seatbelt dry-contact switch
 
-## Pin assignment
+This pin map matches the current firmware configuration. Confirm the exact breakout-board labels, voltage requirements and connector orientation before wiring. Different NEO-7M and MPU6050 breakout boards may have different onboard regulators and level shifting.
 
-| Module | Module signal | ESP32 pin / interface | Notes |
+## Signal wiring
+
+| Module | Module pin | ESP32-WROOM-32 | Notes |
 |---|---|---|---|
-| MPU6050 | SDA | GPIO 21 | I²C data |
-| MPU6050 | SCL | GPIO 22 | I²C clock |
-| MPU6050 | VCC / GND | Board-dependent | Check breakout voltage requirements |
-| DHT22 | DATA | GPIO 4 | Use appropriate pull-up if required by the sensor module |
-| Microphone module | Analog output | GPIO 34 | ADC input; confirm output range is ESP32-safe |
-| Seatbelt switch | Digital input | GPIO 35 | Firmware configures INPUT_PULLUP; see critical note below |
-| GPS module | TX to ESP32 RX | GPIO 16 (Serial2 RX) | UART, 9600 baud |
-| GPS module | RX from ESP32 TX | GPIO 17 (Serial2 TX) | UART; check logic-level compatibility |
-| Web dashboard | Wi-Fi | Wireless | WebSocket server on TCP port 81 |
+| MPU6050 | SDA | GPIO21 | I²C data |
+| MPU6050 | SCL | GPIO22 | I²C clock |
+| MPU6050 | VCC | 3V3, only if breakout supports it | Check board specification |
+| MPU6050 | GND | GND | Common ground |
+| NEO-7M | TX | GPIO16 (UART2 RX) | Cross UART TX to RX; verify logic level |
+| NEO-7M | RX | GPIO17 (UART2 TX) | Cross UART RX to TX; check whether module RX is 3.3V-safe |
+| NEO-7M | VCC | Module-rated supply | Do not assume every breakout accepts 3.3V or 5V |
+| NEO-7M | GND | GND | Common ground |
+| MAX4466 | OUT | GPIO34 (ADC1) | Analog output; keep within ESP32 ADC input range |
+| MAX4466 | VCC | 3V3 recommended for this interface | Confirm breakout supply specification |
+| MAX4466 | GND | GND | Common ground |
+| DHT22 | DATA | GPIO4 | Add 4.7k–10k pull-up to 3V3 for a bare sensor; many modules already include one |
+| DHT22 | VCC | 3V3 | Confirm module specification |
+| DHT22 | GND | GND | Common ground |
+| Seatbelt switch | One contact | GPIO35 | Input signal |
+| Seatbelt switch | Other contact | GND | Closed = LOW = buckled in current logic |
+| Seatbelt input | Pull-up resistor | GPIO35 to 3V3, 10kΩ | Required: GPIO35 has no internal pull-up |
 
-## Logical connection diagram
+## Seatbelt input circuit
 
-```mermaid
-flowchart TB
-  subgraph Sensors
-    IMU[MPU6050]
-    DHT[DHT22]
-    MIC[Microphone module]
-    GPS[GPS receiver]
-    SW[Seatbelt switch]
-  end
-  subgraph ESP32
-    I2C[I²C: GPIO21 SDA<br/>GPIO22 SCL]
-    D4[GPIO4]
-    A34[GPIO34 ADC]
-    U2[UART2: GPIO16 RX<br/>GPIO17 TX]
-    D35[GPIO35 input]
-  end
-  IMU --- I2C
-  DHT --- D4
-  MIC --- A34
-  GPS --- U2
-  SW --- D35
-  ESP32 -. Wi-Fi / WebSocket :81 .-> WEB[Browser dashboard]
+GPIO35 is input-only and has no internal pull-up on ESP32-WROOM-32. The firmware therefore uses `pinMode(GPIO35, INPUT)`. Wire the input as:
+
+```text
+3.3V
+  |
+ 10kΩ
+  |
+  +---------- GPIO35
+  |
+ Seatbelt switch (dry contact)
+  |
+ GND
 ```
 
-## Critical seatbelt-input issue
+- Switch open: GPIO35 is pulled HIGH → interpreted as UNBUCKLED.
+- Switch closed: GPIO35 is connected to GND → interpreted as BUCKLED.
 
-The firmware sets GPIO35 to `INPUT_PULLUP`, but GPIO35 is input-only and does not provide an internal pull-up on common ESP32-WROOM variants. Do not assume the input will be held at a stable logic level. Design and verify an appropriate external pull-up / switch circuit for the exact board, and update the firmware configuration if needed.
+This logic is only valid if the physical switch has the assumed contact behavior. Confirm it with a multimeter before relying on the dashboard state.
 
-## Electrical safety checklist
+## Shared I²C bus
 
-- Do not connect a sensor output above the ESP32 GPIO/ADC input limits.
-- Verify whether each breakout accepts 3.3 V or requires another supply.
-- Confirm common ground between modules where required.
-- Check GPS UART logic levels before connecting TX/RX.
-- Do not connect vehicle battery or automotive wiring directly to ESP32 pins.
-- Use a properly designed, fused and regulated automotive power stage for any vehicle-powered test.
-- Do not perform live vehicle tests until the installation is mechanically secure and reviewed.
+The MPU6050 uses the ESP32 I²C bus at GPIO21 (SDA) and GPIO22 (SCL). The firmware expects I²C address 0x68. Some boards allow the address to be changed through the AD0 pin; keep the address consistent with the firmware.
 
-## Schematic status
+## UART cross-connection
 
-This document provides a firmware-derived connection map only. A full electrical schematic with regulator, protection, connectors, grounding, power budget and exact module part numbers still needs to be produced from the actual hardware build.
+- NEO-7M TX → ESP32 GPIO16 (RX2)
+- NEO-7M RX → ESP32 GPIO17 (TX2)
+- Common GND between GPS and ESP32
+
+The firmware initializes UART2 at 9600 baud. Confirm the configured baud rate of the specific GPS module.
+
+## Power and electrical cautions
+
+- Use a stable regulated 3.3V rail for ESP32-compatible sensor signals.
+- Check each breakout board's accepted input voltage; do not infer it from the sensor IC alone.
+- Never apply 5V logic to ESP32 GPIO pins.
+- Ensure MAX4466 OUT never exceeds the ESP32 ADC input range.
+- Do not power the complete sensor stack from the ESP32 3V3 pin unless the board regulator's current capacity and total load have been checked.
+- Do not connect vehicle battery voltage directly to the ESP32 or sensor boards.
+- A vehicle installation needs a correctly rated fused DC-DC converter, reverse-polarity protection, transient/load-dump protection, grounding and enclosure design.
+- Test on a current-limited bench supply before vehicle integration.
+
+## Diagram
+
+See [hardware/connection-diagram.svg](../hardware/connection-diagram.svg).
+
+This is a signal/power-domain connection diagram, not a complete production schematic. Exact GPS breakout power pin, DHT22 pull-up presence, decoupling, connectors, regulator, fuse and transient protection must be finalized from the physical modules and power design.
