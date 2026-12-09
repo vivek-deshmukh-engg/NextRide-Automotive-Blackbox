@@ -73,7 +73,21 @@ These are simple threshold rules. They are not a validated crash classifier and 
 
 Refer to the source repository for the current implementation and its library configuration.
 
-## 8. Setup and demonstration
+## 8. Build and run the firmware
+
+The repository now includes a PlatformIO build configuration and a dedicated bring-up guide.
+
+```bash
+pio run
+pio run --target upload
+pio device monitor --baud 115200
+```
+
+Run these commands from the repository root after installing PlatformIO and selecting the correct serial port. See [Firmware Build Guide](docs/FIRMWARE_BUILD.md) for dependencies, Wi-Fi setup, startup checks and limitations.
+
+The current firmware remains a prototype heuristic implementation. It does not contain a trained AI model and has not been reported as compiled or physically validated in this repository.
+
+## 9.  Setup and demonstration
 
 1. Open `firmware/AccidentGuard.ino` in Arduino IDE.\n2. Open `dashboard/Dashboard.html` in a browser.\n3. Install the required libraries.
 2. Install the required Arduino libraries.
