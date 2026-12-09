@@ -1,24 +1,28 @@
 # NextRide Bill of Materials (BOM)
 
-## Components evidenced by the existing firmware
+## Hardware identified for the current prototype
 
-| Item | Function | Quantity | Selection status |
+| Item | Function | Quantity | Identification status |
 |---|---|---:|---|
-| ESP32 development board | Main controller, Wi-Fi and WebSocket server | 1 | Exact board revision not recorded |
-| MPU6050 module | Acceleration / gyroscope sensing | 1 | Breakout variant not recorded |
-| DHT22 module | Temperature and humidity | 1 | Module variant not recorded |
-| Analog microphone module | Sound amplitude input | 1 | Firmware comments mention MAX4466; verify actual module |
-| GPS receiver | Speed and coordinate data over UART | 1 | Exact GPS module not recorded |
-| Seatbelt switch / input circuit | Seatbelt state input | 1 | Switch and external bias circuit not documented |
+| ESP32-WROOM-32 development board | Main controller, Wi-Fi and WebSocket server | 1 | Board family confirmed; exact development-board revision not recorded |
+| MPU6050 breakout | 3-axis accelerometer and gyroscope | 1 | Module family confirmed; breakout manufacturer/revision not recorded |
+| NEO-7M GPS module | Position, speed and course over UART | 1 | Module family confirmed; breakout supply details must be checked |
+| MAX4466 microphone amplifier module | Analog sound-amplitude input | 1 | Module family confirmed; gain setting not recorded |
+| DHT22 sensor/module | Temperature and humidity | 1 | Sensor family confirmed; module vs bare-sensor variant to be checked |
+| Seatbelt dry-contact switch | Seatbelt state input | 1 | Switch contact behavior must be verified |
+| 10kΩ resistor | External pull-up for GPIO35 seatbelt input | 1 | Required by current circuit description |
+| 4.7kΩ–10kΩ resistor | DHT22 data pull-up if bare sensor has no onboard resistor | 1 | Conditional; inspect module first |
 
-## Additional items to specify before building
+## Build and wiring materials still to specify
 
-- Regulated power supply appropriate for the selected ESP32 board.
-- Breadboard or PCB and suitable connectors.
-- Jumper wires and mounting hardware.
-- External pull-up / input-conditioning circuit for GPIO35 as required by the final design.
-- Automotive input protection and a fused DC-DC supply if powered from a vehicle electrical system.
+- USB cable and regulated bench power supply suitable for the ESP32 development board.
+- Breadboard or PCB, jumper wires, connectors and strain relief.
+- Decoupling capacitors and local supply filtering selected from measured power behavior.
+- Enclosure and mounting hardware.
+- If vehicle-powered: a fused, automotive-rated DC-DC power stage with reverse-polarity and transient/load-dump protection.
 
 ## BOM limitations
 
-This is not a purchase-ready BOM. Exact manufacturer part numbers, quantities for passive components, connector types, enclosure, wire gauge, power requirements and prices have not been verified. Do not order parts solely from this preliminary list.
+This is a prototype BOM, not a purchase-ready manufacturing BOM. Exact manufacturer part numbers, development-board revision, connector types, wire gauge, enclosure, regulator, fuse, transient-protection components and prices have not been verified. Do not order parts solely from this preliminary list.
+
+See [WIRING.md](WIRING.md) and [POWER_AND_PROTECTION.md](POWER_AND_PROTECTION.md) before assembling the circuit.
