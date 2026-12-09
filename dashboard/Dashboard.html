@@ -374,7 +374,7 @@ const SOUND_THRESHOLD  = 600;   // raw amplitude
 
 // ── STATE ─────────────────────────────────────────────────────
 let crashActive=false, readCount=0, impCount=0;
-let startTime=Date.now(), lat=18.6298, lng=73.7997;
+let startTime=Date.now(), lat=NaN, lng=NaN;
 let logData=[], soundHist=new Array(16).fill(0);
 let lastSB=true;
 let ws=null, wsOk=false, simStep=0;
